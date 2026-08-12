@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Crate Digger</title>
+<style>
+  :root {
+    --bg: #14110f;
+    --panel: #1d1916;
+    --panel-2: #26211c;
+    --line: #372f27;
+    --ink: #f2ece1;
+    --ink-dim: #a89a86;
+    --accent: #e8a33d;
+    --accent-dim: #6b5530;
+    --good: #7fae6f;
+    --bad: #c26b5a;
+    --mono: 'SF Mono', 'Courier New', monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    margin: 0;
+    padding: 24px 16px 80px;
+    line-height: 1.5;
+  }
+  .wrap { max-width: 640px; margin: 0 auto; }
+  header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 28px;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 16px;
+  }
+  h1 {
+    font-family: var(--mono);
+    font-size: 1.3rem;
+    letter-spacing: -0.02em;
+    margin: 0;
+    color: var(--accent);
+  }
+  h1 span { color: var(--ink-dim); font-weight: normal; }
+  .status-dot {
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    color: var(--ink-dim);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .status-dot.on { color: var(--good); }
+  .status-dot::before {
+    content: '●';
+  }
+  section {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+  section h2 {
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--ink-dim);
+    margin: 0 0 14px;
+  }
+  label {
+    display: block;
+    font-size: 0.85rem;
+    color: var(--ink-dim);
+    margin-bottom: 6px;
+  }
+  input[type=text], textarea, select {
+    width: 100%;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    color: var(--ink);
+    padding: 10px 12px;
+    border-radius: 6px;
+    font-family: var(--mono);
+    font-size: 0.9rem;
+    margin-bottom: 14px;
+  }
+  textarea { min-height: 130px; resize: vertical; }
+  button {
+    background: var(--accent);
+    color: #1a1510;
+    border: none;
+    padding: 11px 18px;
+    border-radius: 6px;
+    font-weight: 600;
+    font-size: 0.9rem;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  button:hover { opacity: 0.9; }
+  button:disabled { background: var(--panel-2); color: var(--ink-dim); cursor: not-allowed; }
+  button.ghost {
+    background: transparent;
+    border: 1px solid var(--line);
+    color: var(--ink-dim);
+  }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .hint {
+    font-size: 0.78rem;
+    color: var(--ink-dim);
+    margin-top: -8px;
+    margin-bottom: 14px;
+  }
+  .hint a { color: var(--accent); }
+  ul.results { list-style: none; padding: 0; margin: 0; }
+  ul.results li {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--line);
+    font-size: 0.9rem;
+  }
+  ul.results li:last-child { border-bottom: none; }
+  .tag {
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    padding: 2px 8px;
+    border-radius: 999px;
+    white-space: nowrap;
+    height: fit-content;
+  }
+  .tag.good { background: rgba(127,174,111,0.15); color: var(--good); }
+  .tag.bad { background: rgba(194,107,90,0.15); color: var(--bad); }
+  .title-col { flex: 1; }
+  .title-col .artist { color: var(--ink-dim); font-size: 0.8rem; }
+  #log {
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    color: var(--ink-dim);
+    white-space: pre-wrap;
+    margin-top: 10px;
+  }
+  .hidden { display: none !important; }
+  .step-num {
+    display: inline-block;
+    width: 20px; height: 20px;
+    border-radius: 50%;
+    background: var(--accent-dim);
+    color: var(--accent);
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    text-align: center;
+    line-height: 20px;
+    margin-right: 8px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>crate<span>digger</span></h1>
+  <div id="statusDot" class="status-dot">not connected</div>
+</header>
+
+<!-- SETUP -->
+<section id="setupSection">
+  <h2><span class="step-num">1</span>Connect Spotify</h2>
+  <div id="preConnect">
+    <label for="clientId">Spotify Client ID</label>
+    <input type="text" id="clientId" placeholder="paste your client id here">
+    <div class="hint">
+      No Client ID yet? Create a free app at
+      <a href="https://developer.spotify.com/dashboard" target="_blank">developer.spotify.com/dashboard</a>
+      → Create app → set the Redirect URI to exactly this page's URL (shown below) → save →
+      copy the Client ID from the app's settings page.
+    </div>
+    <div class="hint">Your redirect URI to register: <code id="redirectUriShow" style="color:var(--accent)"></code></div>
+    <button id="connectBtn">Connect Spotify</button>
+  </div>
+  <div id="postConnect" class="hidden">
+    <div class="row">
+      <span style="color:var(--good)">✓ Connected as <span id="userName"></span></span>
+      <button class="ghost" id="disconnectBtn">Disconnect</button>
+    </div>
+  </div>
+</section>
+
+<!-- PLAYLIST -->
+<section id="playlistSection" class="hidden">
+  <h2><span class="step-num">2</span>Choose a playlist</h2>
+  <select id="playlistSelect"></select>
+  <div class="row">
+    <input type="text" id="newPlaylistName" placeholder="or type a new playlist name" style="margin-bottom:0; flex:1;">
+    <button class="ghost" id="createPlaylistBtn">Create</button>
+  </div>
+</section>
+
+<!-- ALBUM LIST -->
+<section id="albumsSection" class="hidden">
+  <h2><span class="step-num">3</span>Paste the album list</h2>
+  <div class="hint">
+    Upload a photo of the CD shelf in the chat with Claude first — Claude will read the spines
+    and give you a list like the example below. Paste it here, one album per line.
+  </div>
+  <textarea id="albumInput" placeholder="Artist - Album&#10;Artist - Album&#10;Artist - Album"></textarea>
+  <button id="processBtn">Find &amp; add to playlist</button>
+  <div id="log"></div>
+</section>
+
+<!-- RESULTS -->
+<section id="resultsSection" class="hidden">
+  <h2>Results</h2>
+  <ul class="results" id="resultsList"></ul>
+</section>
+
+</div>
+
+<script>
+const REDIRECT_URI = window.location.origin + window.location.pathname;
+document.getElementById('redirectUriShow').textContent = REDIRECT_URI;
+
+const $ = id => document.getElementById(id);
+const log = msg => { $('log').textContent += msg + '\n'; };
+
+// ---------- PKCE helpers ----------
+function randomString(len) {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  let out = '';
+  const arr = new Uint8Array(len);
+  crypto.getRandomValues(arr);
+  for (let i = 0; i < len; i++) out += chars[arr[i] % chars.length];
+  return out;
+}
+async function sha256base64url(str) {
+  const data = new TextEncoder().encode(str);
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return btoa(String.fromCharCode(...new Uint8Array(digest)))
+    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+// ---------- Auth state ----------
+function getToken() {
+  const raw = localStorage.getItem('sp_token');
+  if (!raw) return null;
+  const t = JSON.parse(raw);
+  if (Date.now() > t.expires_at) return null;
+  return t.access_token;
+}
+
+async function refreshToken() {
+  const raw = localStorage.getItem('sp_token');
+  if (!raw) return null;
+  const t = JSON.parse(raw);
+  const clientId = localStorage.getItem('sp_client_id');
+  if (!t.refresh_token || !clientId) return null;
+  const body = new URLSearchParams({
+    grant_type: 'refresh_token',
+    refresh_token: t.refresh_token,
+    client_id: clientId
+  });
+  const res = await fetch('https://accounts.spotify.com/api/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body
+  });
+  if (!res.ok) return null;
+  const data = await res.json();
+  saveToken(data, t.refresh_token);
+  return data.access_token;
+}
+
+function saveToken(data, fallbackRefresh) {
+  localStorage.setItem('sp_token', JSON.stringify({
+    access_token: data.access_token,
+    refresh_token: data.refresh_token || fallbackRefresh,
+    expires_at: Date.now() + (data.expires_in - 60) * 1000
+  }));
+}
+
+async function apiFetch(url, opts = {}) {
+  let token = getToken();
+  if (!token) token = await refreshToken();
+  if (!token) throw new Error('not authenticated');
+  opts.headers = Object.assign({}, opts.headers, { Authorization: 'Bearer ' + token });
+  let res = await fetch(url, opts);
+  if (res.status === 401) {
+    token = await refreshToken();
+    opts.headers.Authorization = 'Bearer ' + token;
+    res = await fetch(url, opts);
+  }
+  return res;
+}
+
+// ---------- OAuth kickoff ----------
+$('connectBtn').addEventListener('click', async () => {
+  const clientId = $('clientId').value.trim();
+  if (!clientId) { alert('Paste your Spotify Client ID first.'); return; }
+  localStorage.setItem('sp_client_id', clientId);
+
+  const verifier = randomString(64);
+  localStorage.setItem('sp_verifier', verifier);
+  const challenge = await sha256base64url(verifier);
+
+  const params = new URLSearchParams({
+    client_id: clientId,
+    response_type: 'code',
+    redirect_uri: REDIRECT_URI,
+    scope: 'playlist-modify-public playlist-modify-private playlist-read-private',
+    code_challenge_method: 'S256',
+    code_challenge: challenge
+  });
+  window.location.href = 'https://accounts.spotify.com/authorize?' + params.toString();
+});
+
+$('disconnectBtn').addEventListener('click', () => {
+  localStorage.removeItem('sp_token');
+  window.location.reload();
+});
+
+// ---------- Handle redirect back from Spotify ----------
+async function handleRedirect() {
+  const params = new URLSearchParams(window.location.search);
+  const code = params.get('code');
+  if (!code) return;
+  const clientId = localStorage.getItem('sp_client_id');
+  const verifier = localStorage.getItem('sp_verifier');
+  const body = new URLSearchParams({
+    client_id: clientId,
+    grant_type: 'authorization_code',
+    code,
+    redirect_uri: REDIRECT_URI,
+    code_verifier: verifier
+  });
+  const res = await fetch('https://accounts.spotify.com/api/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body
+  });
+  if (res.ok) {
+    const data = await res.json();
+    saveToken(data);
+  } else {
+    alert('Spotify login failed. Double-check the Client ID and that the redirect URI is registered exactly.');
+  }
+  window.history.replaceState({}, document.title, window.location.pathname);
+}
+
+// ---------- UI state after auth ----------
+async function refreshUI() {
+  const token = getToken() || await refreshToken();
+  if (!token) return;
+  $('preConnect').classList.add('hidden');
+  $('postConnect').classList.remove('hidden');
+  $('statusDot').classList.add('on');
+  $('statusDot').textContent = 'connected';
+  $('playlistSection').classList.remove('hidden');
+  $('albumsSection').classList.remove('hidden');
+
+  const me = await (await apiFetch('https://api.spotify.com/v1/me')).json();
+  $('userName').textContent = me.display_name || me.id;
+  window.spUserId = me.id;
+
+  await loadPlaylists();
+}
+
+async function loadPlaylists() {
+  const sel = $('playlistSelect');
+  sel.innerHTML = '<option value="">Loading playlists…</option>';
+  let items = [];
+  let url = 'https://api.spotify.com/v1/me/playlists?limit=50';
+  while (url) {
+    const data = await (await apiFetch(url)).json();
+    items = items.concat(data.items || []);
+    url = data.next;
+  }
+  sel.innerHTML = '<option value="">— select a playlist —</option>' +
+    items.map(p => `<option value="${p.id}">${p.name} (${p.tracks.total} tracks)</option>`).join('');
+}
+
+$('createPlaylistBtn').addEventListener('click', async () => {
+  const name = $('newPlaylistName').value.trim();
+  if (!name) { alert('Type a playlist name first.'); return; }
+  const res = await apiFetch(`https://api.spotify.com/v1/users/${window.spUserId}/playlists`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, public: false })
+  });
+  const pl = await res.json();
+  await loadPlaylists();
+  $('playlistSelect').value = pl.id;
+  $('newPlaylistName').value = '';
+});
+
+// ---------- Core: search albums, add tracks, report misses ----------
+$('processBtn').addEventListener('click', async () => {
+  const playlistId = $('playlistSelect').value;
+  if (!playlistId) { alert('Choose or create a playlist first.'); return; }
+  const lines = $('albumInput').value.split('\n').map(l => l.trim()).filter(Boolean);
+  if (!lines.length) { alert('Paste at least one album line.'); return; }
+
+  $('log').textContent = '';
+  $('resultsSection').classList.remove('hidden');
+  $('resultsList').innerHTML = '';
+  $('processBtn').disabled = true;
+  $('processBtn').textContent = 'Working…';
+
+  const trackUris = [];
+  const results = [];
+
+  for (const line of lines) {
+    const clean = line.replace(/^[-*\d.)\s]+/, '').trim();
+    if (!clean) continue;
+    log('Searching: ' + clean);
+    try {
+      const q = encodeURIComponent(clean);
+      const res = await apiFetch(`https://api.spotify.com/v1/search?q=${q}&type=album&limit=1`);
+      const data = await res.json();
+      const album = data.albums && data.albums.items && data.albums.items[0];
+      if (!album) {
+        results.push({ query: clean, found: false });
+        continue;
+      }
+      const tracksRes = await apiFetch(`https://api.spotify.com/v1/albums/${album.id}/tracks?limit=50`);
+      const tracksData = await tracksRes.json();
+      const uris = (tracksData.items || []).map(t => t.uri);
+      trackUris.push(...uris);
+      results.push({
+        query: clean,
+        found: true,
+        name: album.name,
+        artist: album.artists.map(a => a.name).join(', '),
+        trackCount: uris.length
+      });
+    } catch (e) {
+      results.push({ query: clean, found: false, error: true });
+    }
+  }
+
+  // add in batches of 100
+  for (let i = 0; i < trackUris.length; i += 100) {
+    const batch = trackUris.slice(i, i + 100);
+    await apiFetch(`https://api.spotify.com/v1/playlists/${playlistId}/tracks`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ uris: batch })
+    });
+  }
+
+  log(`Done. Added tracks from ${results.filter(r => r.found).length}/${results.length} albums.`);
+  renderResults(results);
+
+  $('processBtn').disabled = false;
+  $('processBtn').textContent = 'Find & add to playlist';
+});
+
+function renderResults(results) {
+  const ul = $('resultsList');
+  ul.innerHTML = results.map(r => {
+    if (r.found) {
+      return `<li>
+        <div class="title-col">${r.name}<div class="artist">${r.artist} · ${r.trackCount} tracks added</div></div>
+        <span class="tag good">added</span>
+      </li>`;
+    }
+    return `<li>
+      <div class="title-col">${r.query}</div>
+      <span class="tag bad">not found</span>
+    </li>`;
+  }).join('');
+}
+
+handleRedirect().then(refreshUI);
+</script>
+</body>
+</html>
